@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gerenciar louvores</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Gabarito:wght@700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<style>
+header{background:var(--black);color:#fff;padding-block:28px}h1{font-size:34px}header p{margin-top:8px;max-width:65ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px 56px;padding-block:32px 64px}
+form{display:grid;gap:16px;align-content:start}h2{font-size:26px}
+.ac{display:flex;flex-wrap:wrap;gap:10px}
+ul{list-style:none;padding:0;margin:16px 0 0;border-top:2px solid var(--ink)}
+li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+li div{flex:1 1 180px}li p{color:var(--soft)}
+#msg{min-height:1.6em;margin:12px 0;font-weight:600}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>Gerenciar louvores</h1>
+<p>Cadastre ou altere os louvores e clique em “Baixar lista”. Depois, troque o arquivo louvores.js do site pelo que foi baixado. O site só muda após essa troca.</p></div></header>
+<main class="in">
+<form id="f">
+<h2 id="tit">Novo louvor</h2>
+<label for="titulo">Louvor<input id="titulo" required></label>
+<label for="artista">Banda ou cantor<input id="artista" list="arts" required></label><datalist id="arts"></datalist>
+<label for="youtube">Link do YouTube<input id="youtube" type="url" pattern="https?://.+" placeholder="https://"></label>
+<label for="cifra">Link da cifra<input id="cifra" type="url" pattern="https?://.+" placeholder="https://"></label>
+<label for="letra">Link da letra (opcional)<input id="letra" type="url" pattern="https?://.+" placeholder="https://"></label>
+<label for="tom">Tom (opcional)<input id="tom" maxlength="4" placeholder="G"></label>
+<label for="obs">Observação (opcional)<input id="obs" placeholder="Capotraste na 2ª casa"></label>
+<div class="ac"><button class="btn main" id="ok">Salvar louvor</button><button class="btn" type="button" id="cancelar" hidden>Cancelar</button></div>
+</form>
+<section>
+<h2>Lista</h2>
+<p id="msg" role="status"></p>
+<div class="ac"><button class="btn main" type="button" id="baixar">Baixar lista</button><button class="btn" type="button" id="desfazer" hidden>Desfazer remoção</button><button class="btn" type="button" id="descartar" hidden>Descartar alterações</button></div>
+<ul id="itens"></ul>
+</section>
+</main>
+<script src="louvores.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),campos=['titulo','artista','tom','youtube','cifra','letra','obs'],K='louvores-rascunho';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const chave=l=>(l.titulo+'|'+l.artista).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const original=JSON.stringify(LOUVORES);
+let lista=JSON.parse(original),edit=-1,removido=null;
+const msg=t=>$('msg').textContent=t;
+try{const d=JSON.parse(localStorage.getItem(K));if(Array.isArray(d?.lista)&&JSON.stringify(d.lista)!==original){lista=d.lista;
+  msg(d.base===original?'Alterações ainda não publicadas foram recuperadas.':'Atenção: a lista do site mudou depois deste rascunho. Baixar agora substitui a lista do site por ele.')}}catch{}
+let base=original;try{base=JSON.parse(localStorage.getItem(K))?.base??original}catch{}
+const mostrar=()=>{
+  lista.sort((a,b)=>a.titulo.localeCompare(b.titulo,'pt-BR'));
+  $('itens').innerHTML=lista.map((l,i)=>`<li><div><strong>${esc(l.titulo)}</strong><p>${esc(l.artista)}</p></div><button class="btn" type="button" data-e="${i}" aria-label="Editar ${esc(l.titulo)}">Editar</button><button class="btn" type="button" data-r="${i}" aria-label="Remover ${esc(l.titulo)}">Remover</button></li>`).join('');
+  $('arts').innerHTML=[...new Set(lista.map(l=>l.artista))].map(a=>`<option value="${esc(a)}">`).join('');
+  $('descartar').hidden=JSON.stringify(lista)===original;$('desfazer').hidden=!removido;
+};
+const guardar=()=>{mostrar();try{if(JSON.stringify(lista)===original){localStorage.removeItem(K);base=original}else localStorage.setItem(K,JSON.stringify({base,lista}))}catch{}};
+const abrir=i=>{edit=i;$('f').reset();if(i>=0)campos.forEach(c=>$(c).value=lista[i][c]||'');
+  $('tit').textContent=i<0?'Novo louvor':'Editar louvor';$('cancelar').hidden=i<0};
+$('f').onsubmit=e=>{e.preventDefault();
+  const l={};campos.forEach(c=>{const v=$(c).value.trim();if(v)l[c]=v});
+  if(!l.titulo||!l.artista)return msg('Preencha o louvor e a banda ou cantor.');
+  if(lista.some((x,i)=>i!==edit&&chave(x)===chave(l)))return msg('Este louvor já está na lista com o mesmo cantor.');
+  if(edit<0)lista.push(l);else lista[edit]=l;
+  removido=null;guardar();abrir(-1);msg(`“${l.titulo}” salvo. Baixe a lista para publicar.`);$('titulo').focus()};
+$('cancelar').onclick=()=>abrir(-1);
+$('itens').onclick=e=>{const{e:ed,r}=e.target.dataset;
+  if(ed!=null){abrir(+ed);$('titulo').focus()}
+  if(r!=null){removido=lista.splice(+r,1)[0];abrir(-1);guardar();msg(`“${removido.titulo}” removido.`)}};
+$('desfazer').onclick=()=>{lista.push(removido);msg(`“${removido.titulo}” voltou para a lista.`);removido=null;abrir(-1);guardar()};
+$('descartar').onclick=()=>{lista=JSON.parse(original);removido=null;abrir(-1);guardar();msg('A lista voltou a ser a do site.')};
+$('baixar').onclick=()=>{
+  const t='// Lista de louvores do site. Edite aqui ou use gerenciar.html.\n// Obrigatórios: titulo, artista. Opcionais: tom, youtube, cifra, letra, obs.\nconst LOUVORES = '+JSON.stringify(lista,null,2)+';\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/javascript'}));a.download='louvores.js';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  msg('Lista baixada. Troque o arquivo louvores.js do site por ela.')};
+mostrar();
+}
+</script>
+</body>
+</html>
