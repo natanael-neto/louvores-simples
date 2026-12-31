@@ -1,0 +1,6 @@
+{
+  // Publica a pasta public como site estático no Cloudflare.
+  "name": "louvores-simples",
+  "compatibility_date": "2026-05-01",
+  "assets": { "directory": "./public" }
+}
